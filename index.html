@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Classement Babyfoot</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bungee&display=swap" rel="stylesheet">
+</head>
+<body>
+<header>
+  <h1>Classement Babyfoot</h1>
+  <div class="header-boutons">
+    <button id="refresh" type="button">↻ Actualiser</button>
+    <button id="nav" type="button">✚ Saisie d'un score</button>
+  </div>
+</header>
+  <main>
+     <div id="vue-classement">
+    <p id="etat">Chargement…</p>
+    <ul id="avertissements"></ul>
+
+    <section id="podiums" hidden>
+      <div class="podium-bloc">
+        <h2>🏆 Attaque</h2>
+        <div class="podium" id="podium-att"></div>
+      </div>
+      <div class="podium-bloc">
+        <h2>🛡️ Défense</h2>
+        <div class="podium" id="podium-def"></div>
+      </div>
+    </section>
+
+    <section id="classement" hidden>
+      <div class="onglets">
+        <button type="button" data-poste="att" class="actif">Attaque</button>
+        <button type="button" data-poste="def">Défense</button>
+      </div>
+
+      <details class="filtre">
+        <summary>Joueurs affichés</summary>
+        <div class="filtre-actions">
+          <button type="button" id="tous">Tous</button>
+          <button type="button" id="aucun">Aucun</button>
+        </div>
+        <div id="liste-joueurs"></div>
+      </details>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>#</th><th>Joueur</th><th>Score</th><th>Niveau</th><th>±</th><th>Matchs</th><th>Vict.</th></tr>
+          </thead>
+          <tbody id="corps"></tbody>
+        </table>
+      </div>
+      <p class="legende">Score = niveau − 3 × incertitude (classement prudent). L'incertitude (±) baisse à chaque match joué.</p>
+    </section>
+    
+<section id="courbe" hidden>
+  <h2 id="titre-courbe">Évolution des scores</h2>
+  <div class="onglets">
+    <button type="button" data-poste="att" class="actif">Attaque</button>
+    <button type="button" data-poste="def">Défense</button>
+  </div>
+  <details class="filtre" id="filtre-courbe">
+    <summary>Joueurs de la courbe</summary>
+    <div class="filtre-actions">
+      <button type="button" id="courbe-defaut">Par défaut (5 matchs min.)</button>
+      <button type="button" id="courbe-tous">Tous</button>
+      <button type="button" id="courbe-aucun">Aucun</button>
+    </div>
+    <div id="liste-courbe"></div>
+  </details>
+  <div class="courbe-wrap"><canvas id="graphique"></canvas></div>
+  <div id="legende"></div>
+</section>
+ </div>   
+ 
+ <section id="vue-saisie" hidden>
+    <h2>Saisie d'un score</h2>
+    <form id="form-saisie" autocomplete="off">
+      <div class="equipes">
+        <fieldset>
+          <legend>Équipe A</legend>
+          <label>Attaquant·e <input name="att_a" list="joueurs-liste" required maxlength="30"></label>
+          <label>Défenseur·se <input name="def_a" list="joueurs-liste" required maxlength="30"></label>
+          <label>Buts <input name="score_a" type="number" min="0" max="10" step="1" inputmode="numeric" required></label>
+        </fieldset>
+        <fieldset>
+          <legend>Équipe B</legend>
+          <label>Attaquant·e <input name="att_b" list="joueurs-liste" required maxlength="30"></label>
+          <label>Défenseur·se <input name="def_b" list="joueurs-liste" required maxlength="30"></label>
+          <label>Buts <input name="score_b" type="number" min="0" max="10" step="1" inputmode="numeric" required></label>
+        </fieldset>
+      </div>
+      <datalist id="joueurs-liste"></datalist>
+      <button type="submit" id="envoyer">Enregistrer le match</button>
+      <p id="saisie-msg" role="status"></p>
+    </form>
+    <p class="legende">Si les rôles changent en cours de match, saisis deux matchs (un par composition).</p>
+  </section>
+  
+  </main>  
+
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

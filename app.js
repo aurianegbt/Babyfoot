@@ -1,0 +1,432 @@
+// ---------- Réglages ----------
+const URL_SAISIE = "https://script.google.com/macros/s/AKfycbyZRgqa1QJEIRhuKK77Mrb6mSKQPLpkT1WVbR-Ujo7k-3RQhbftNFkpLjgVNy_KV47nCw/exec"
+const SHEET_ID = "1BdMOySaPi2kZnB3HPWuy1UGv0ZUM-aS0ZCFBIZdrlfo";
+const ONGLET = "matchs";
+// Photos affichées quand la personne n'est pas dans photos.json (une au hasard, stable par joueur)
+const PHOTOS_PAR_DEFAUT = ["cr7.png","mbappe.png","haaland.png","messi.png"];
+
+// ---------- État ----------
+let calcul = null;          // fonction Python calculer()
+let photos = []           // { "Prénom": "fichier.png" }
+let data = null;
+let poste = "att";
+let selection = null;       // null = tous les joueurs, sinon Set de noms
+
+const $ = (s) => document.querySelector(s);
+const norm = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+const fmt = (x) => x.toFixed(1).replace(".", ",");
+
+// ---------- Chargement ----------
+async function initPython() {
+  const py = await loadPyodide();
+  await py.loadPackage("micropip");
+  await py.runPythonAsync(`import micropip\nawait micropip.install("openskill")`);
+  const code = await (await fetch("calcul.py")).text();
+  py.runPython(code);
+  calcul = py.globals.get("calculer");
+}
+
+async function lireSheet() {
+  const t = Date.now();
+  const urls = [
+    `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(ONGLET)}&t=${t}`,
+    `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&t=${t}`,
+  ];
+  for (const u of urls) {
+    try {
+      const r = await fetch(u, { cache: "no-store" });
+      if (!r.ok) continue;
+      const txt = await r.text();
+      if (txt.includes("att_a")) return txt;   // on vérifie qu'on a bien le bon onglet
+    } catch (e) { /* on essaie l'URL suivante */ }
+  }
+  throw new Error("Impossible de lire le Sheet (partage « toute personne disposant du lien » ?)");
+}
+
+async function lirePhotos() {
+  try {
+    const j = await (await fetch("photos.json", { cache: "no-cache" })).json();
+    photos = Array.isArray(j) ? j : Object.keys(j);
+  } catch (e) { photos = []; }
+}
+
+async function actualiser() {
+  $("#etat").textContent = "Mise à jour…";
+  try {
+    const csv = await lireSheet();
+    data = JSON.parse(calcul(csv));
+    $("#courbe").hidden = false;
+    $("#etat").textContent = `${data.nb_parties} matchs pris en compte`;
+    $("#podiums").hidden = false;
+    $("#classement").hidden = false;
+    const ul = $("#avertissements");
+    ul.replaceChildren(...data.avertissements.map((a) => Object.assign(document.createElement("li"), { textContent: a })));
+    construireFiltre();
+    construireFiltreCourbe();
+    remplirSuggestions();
+    afficher();
+  } catch (e) {
+    $("#etat").textContent = "Erreur : " + e.message;
+  }
+}
+
+// ---------- Photos ----------
+function hash(s) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); }
+
+const slug = (s) => norm(s).replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+
+function urlPhoto(nom) {
+  if (photos.some((k) => norm(k) === norm(nom))) return "photos/" + slug(nom) + ".png";
+  return "photos/" + PHOTOS_PAR_DEFAUT[hash(nom) % PHOTOS_PAR_DEFAUT.length];
+}
+
+function avatar(nom, extra = "") {
+  const d = document.createElement("div");
+  d.className = "avatar " + extra;
+  d.textContent = (nom[0] || "?").toUpperCase();      // initiale tant que la photo n'est pas chargée
+  const img = new Image();
+  img.alt = nom;
+  img.onload = () => { d.textContent = ""; d.appendChild(img); };
+  img.src = urlPhoto(nom);                            // si le fichier manque, l'initiale reste
+  return d;
+}
+
+// ---------- Affichage ----------
+function lignes(p) {
+  return data.classement[p].filter((l) => !selection || selection.has(l.joueur));
+}
+
+function afficherPodium(p) {
+  const conteneur = $("#podium-" + p);
+  const top = lignes(p).slice(0, 3);
+  conteneur.replaceChildren();
+  if (!top.length) {
+    conteneur.append(Object.assign(document.createElement("div"), { className: "vide", textContent: "Pas encore de joueurs" }));
+    return;
+  }
+  // ordre visuel : 2e, 1er, 3e
+  [[1, "p2"], [0, "p1"], [2, "p3"]].forEach(([i, cls]) => {
+    const l = top[i];
+    if (!l) return;
+    const m = document.createElement("div");
+    m.className = "marche " + cls;
+    const nom = Object.assign(document.createElement("div"), { className: "nom", textContent: l.joueur });
+    const pts = Object.assign(document.createElement("div"), { className: "pts", textContent: fmt(l.score) + " pts" });
+    const bloc = Object.assign(document.createElement("div"), { className: "bloc", textContent: String(i + 1) });
+    m.append(avatar(l.joueur), nom, pts, bloc);
+    conteneur.append(m);
+  });
+}
+
+function afficherTable() {
+  const corps = $("#corps");
+  corps.replaceChildren();
+  lignes(poste).forEach((l, i) => {
+    const tr = document.createElement("tr");
+    const cell = (txt, cls) => Object.assign(document.createElement("td"), { textContent: txt, className: cls || "" });
+
+    const tdJoueur = document.createElement("td");
+    tdJoueur.className = "joueur";
+    tdJoueur.append(avatar(l.joueur, "mini"), document.createTextNode(l.joueur));
+
+    tr.append(
+      cell(i + 1),
+      tdJoueur,
+      cell(fmt(l.score), "score"),
+      cell(fmt(l.niveau)),
+      cell(fmt(l.sigma)),
+      cell(l.matchs),
+      cell(Math.round(l.taux * 100) + " %"),
+    );
+    corps.append(tr);
+  });
+}
+
+function afficher() {
+  afficherPodium("att");
+  afficherPodium("def");
+  afficherTable();
+  afficherCourbe();
+}
+
+// ---------- Courbe (statique) ----------
+const COULEURS = ["#e63946", "#1d3557", "#f4a261", "#2a9d8f", "#9b5de5", "#ff006e", "#06d6a0", "#fb8500", "#3a86ff", "#6a994e"];
+let courbe = null;
+const MIN_MATCHS_COURBE = 5;
+
+let selectionCourbe = null;   // null = automatique (joueurs avec 5 matchs min. à ce poste)
+let posteCourbe = "att";
+
+function nomsCourbe() {
+  const base = data.classement[posteCourbe];
+  if (!selectionCourbe) return base.filter((x) => x.matchs >= MIN_MATCHS_COURBE).map((x) => x.joueur);
+  return base.filter((x) => selectionCourbe.has(x.joueur)).map((x) => x.joueur);
+}
+
+function construireFiltreCourbe() {
+  const zone = $("#liste-courbe");
+  zone.replaceChildren();
+  const auto = new Set(data.classement[posteCourbe].filter((x) => x.matchs >= MIN_MATCHS_COURBE).map((x) => x.joueur));
+  data.joueurs.forEach((nom) => {
+    const label = document.createElement("label");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.value = nom;
+    cb.checked = selectionCourbe ? selectionCourbe.has(nom) : auto.has(nom);
+    cb.addEventListener("change", majSelectionCourbe);
+    label.append(cb, document.createTextNode(nom));
+    zone.append(label);
+  });
+}
+
+function majSelectionCourbe() {
+  const coches = [...document.querySelectorAll("#liste-courbe input")];
+  selectionCourbe = new Set(coches.filter((c) => c.checked).map((c) => c.value));
+  afficherCourbe();
+}
+
+const couleur = (k) => `hsl(${(k * 137.5) % 360} 70% 42%)`;
+
+function series(noms) {
+  const n = data.nb_parties;
+  const res = Object.fromEntries(noms.map((j) => [j, new Array(n).fill(null)]));
+  const parPartie = Array.from({ length: n }, () => []);
+  data.historique.filter((h) => h.poste === posteCourbe).forEach((h) => parPartie[h.partie - 1].push(h));
+  const dernier = {};
+  for (let i = 0; i < n; i++) {
+    parPartie[i].forEach((h) => { dernier[h.joueur] = h.score; });
+    noms.forEach((j) => { if (j in dernier) res[j][i] = dernier[j]; });
+  }
+  return res;
+}
+
+function construireLegende(noms) {
+   let zone = $("#legende");
+  if (!zone) {
+    zone = document.createElement("div");
+    zone.id = "legende";
+    $("#courbe").append(zone);
+  }
+  zone.replaceChildren();
+  noms.forEach((nom, k) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "leg-item";
+    const av = avatar(nom);
+    av.style.borderColor = couleur(k);       // contour = couleur de la courbe
+    item.append(av, document.createTextNode(nom));
+    item.addEventListener("click", () => {   // clic = masquer / afficher la courbe
+      const visible = courbe.isDatasetVisible(k);
+      courbe.setDatasetVisibility(k, !visible);
+      item.classList.toggle("masque", visible);
+      courbe.update();
+    });
+    zone.append(item);
+  });
+}
+
+function afficherCourbe() {
+  if (!data || !window.Chart) return;
+    $("#titre-courbe").textContent = posteCourbe === "att"
+    ? "Évolution des scores des attaquant·es"
+    : "Évolution des scores des défenseur·ses";
+  const n = data.nb_parties;
+  const noms = nomsCourbe();
+  const s = series(noms);
+  if (courbe) courbe.destroy();
+  courbe = new Chart($("#graphique"), {
+    type: "line",
+    data: {
+      labels: Array.from({ length: n }, (_, i) => i + 1),
+      datasets: noms.map((j, k) => ({
+        label: j,
+        data: s[j],
+        borderColor: couleur(k),
+        backgroundColor: couleur(k),
+        borderWidth: 3, pointRadius: 0, tension: 0.25, spanGaps: true,
+      })),
+    },
+    options: {
+      animation: false,
+      maintainAspectRatio: false,
+      layout: { padding: { right: 10, top: 10 } },
+      interaction: { mode: "nearest", intersect: false },
+      scales: {
+        x: { title: { display: true, text: "Partie" } },
+        y: { title: { display: true, text: "Score" } },
+      },
+      plugins: { legend: { display: false } },
+    },
+  });
+  construireLegende(noms);
+}
+
+// ---------- Filtre de joueurs ----------
+function construireFiltre() {
+  const zone = $("#liste-joueurs");
+  zone.replaceChildren();
+  data.joueurs.forEach((nom) => {
+    const label = document.createElement("label");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.value = nom;
+    cb.checked = !selection || selection.has(nom);
+    cb.addEventListener("change", majSelection);
+    label.append(cb, document.createTextNode(nom));
+    zone.append(label);
+  });
+}
+
+function majSelection() {
+  const coches = [...document.querySelectorAll("#liste-joueurs input")];
+  const choisis = coches.filter((c) => c.checked).map((c) => c.value);
+  selection = choisis.length === coches.length ? null : new Set(choisis);
+  afficher();
+}
+
+function toutCocher(valeur) {
+  document.querySelectorAll("#liste-joueurs input").forEach((c) => (c.checked = valeur));
+  majSelection();
+}
+
+// ---------- Navigation entre les deux vues ----------
+function montrerVue(v) {
+  $("#vue-classement").hidden = v !== "classement";
+  $("#vue-saisie").hidden = v !== "saisie";
+  $("#nav").textContent = v === "saisie" ? "← Classement" : "✚ Saisie d'un score";
+  window.scrollTo(0, 0);
+}
+
+// ---------- Saisie d'un match ----------
+const espaces = (s) => s.split(/\s+/).filter(Boolean).join(" ");
+const existant = (nom) => data.joueurs.find((j) => norm(j) === norm(nom));
+
+function distance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+
+function proche(nom) {
+  const n = norm(nom);
+  const seuil = n.length >= 5 ? 2 : 1;
+  return data.joueurs
+    .map((j) => [j, distance(norm(j), n)])
+    .filter(([, dist]) => dist <= seuil)
+    .sort((x, y) => x[1] - y[1])[0]?.[0];
+}
+
+function remplirSuggestions() {
+  $("#joueurs-liste").replaceChildren(...data.joueurs.map((j) => Object.assign(document.createElement("option"), { value: j })));
+}
+
+function message(txt, cls = "") {
+  const m = $("#saisie-msg");
+  m.textContent = txt;
+  m.className = cls;
+}
+
+$("#form-saisie").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!data) return message("Patiente, le chargement n'est pas terminé.", "erreur");
+  const f = e.target.elements;
+
+  // 1. Noms : espaces nettoyés, orthographe du Sheet reprise, alertes
+  const cles = ["att_a", "def_a", "att_b", "def_b"];
+  const noms = [];
+  for (const k of cles) {
+    let nom = espaces(f[k].value);
+    if (!nom) return message("Remplis les 4 joueurs.", "erreur");
+    const ex = existant(nom);
+    if (ex) nom = ex;
+    else {
+      const p = proche(nom);
+      if (p && confirm(`« ${nom} » ressemble à « ${p} ».\n\nOK = c'est ${p}\nAnnuler = non, c'est un autre joueur`)) nom = p;
+      else if (!confirm(`« ${nom} » n'existe pas encore.\nCréer ce nouveau joueur ?`)) return message("Saisie annulée.", "erreur");
+    }
+    noms.push(nom);
+  }
+  if (new Set(noms.map(norm)).size !== 4) return message("Il faut 4 joueurs différents.", "erreur");
+
+  // 2. Scores
+  const sa = Number(f.score_a.value), sb = Number(f.score_b.value);
+  if (![sa, sb].every((s) => Number.isInteger(s) && s >= 0 && s <= 10))
+    return message("Les scores doivent être des entiers entre 0 et 10.", "erreur");
+
+  // 3. Envoi
+  const bouton = $("#envoyer");
+  bouton.disabled = true;
+  message("Envoi en cours…");
+  const avant = data.nb_parties;
+  const corps = { att_a: noms[0], def_a: noms[1], att_b: noms[2], def_b: noms[3], score_a: sa, score_b: sb };
+  let refus = null;
+  try {
+    const r = await fetch(URL_SAISIE, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(corps),
+    });
+    const rep = await r.json();
+    if (!rep.ok) refus = rep.erreur || "Refusé par le serveur.";
+  } catch (err) {
+    // réponse illisible : l'écriture a pu réussir, on vérifie en relisant le Sheet
+  }
+  if (refus) {
+    bouton.disabled = false;
+    return message(refus, "erreur");
+  }
+  await actualiser();
+  bouton.disabled = false;
+  if (data.nb_parties > avant) {
+    e.target.reset();
+    message("Match enregistré ✔", "ok");
+    montrerVue("classement");
+  } else {
+    message("Je n'ai pas pu confirmer l'enregistrement. Vérifie le Sheet avant de renvoyer.", "erreur");
+  }
+});
+
+// ---------- Événements ----------
+document.querySelectorAll("#classement .onglets button").forEach((b) =>
+  b.addEventListener("click", () => {
+    poste = b.dataset.poste;
+    document.querySelectorAll("#classement .onglets button").forEach((x) => x.classList.toggle("actif", x === b));
+    afficherTable();
+  }),
+);
+
+document.querySelectorAll("#courbe .onglets button").forEach((b) =>
+  b.addEventListener("click", () => {
+    posteCourbe = b.dataset.poste;
+    document.querySelectorAll("#courbe .onglets button").forEach((x) => x.classList.toggle("actif", x === b));
+    construireFiltreCourbe();
+    afficherCourbe();
+  }),
+);
+
+$("#nav").addEventListener("click", () => {
+  const versSaisie = $("#vue-saisie").hidden;
+  if (versSaisie) message("");
+  montrerVue(versSaisie ? "saisie" : "classement");
+});
+
+$("#tous").addEventListener("click", () => toutCocher(true));
+$("#aucun").addEventListener("click", () => toutCocher(false));
+$("#refresh").addEventListener("click", actualiser);
+$("#courbe-defaut").addEventListener("click", () => { selectionCourbe = null; construireFiltreCourbe(); afficherCourbe(); });
+$("#courbe-tous").addEventListener("click", () => { selectionCourbe = new Set(data.joueurs); construireFiltreCourbe(); afficherCourbe(); });
+$("#courbe-aucun").addEventListener("click", () => { selectionCourbe = new Set(); construireFiltreCourbe(); afficherCourbe(); });
+
+// ---------- Démarrage ----------
+(async () => {
+  try {
+    $("#etat").textContent = "Chargement du moteur de calcul (quelques secondes)…";
+    await Promise.all([initPython(), lirePhotos()]);
+    await actualiser();
+  } catch (e) {
+    $("#etat").textContent = "Erreur au démarrage : " + e.message;
+  }
+})();
