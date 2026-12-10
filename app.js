@@ -24,7 +24,7 @@ async function initPython() {
   const py = await loadPyodide();
   await py.loadPackage("micropip");
   await py.runPythonAsync(`import micropip\nawait micropip.install("openskill")`);
-  const code = await (await fetch("calcul.py")).text();
+  const code = await (await fetch("calcul.py", { cache: "no-cache" })).text();
   py.runPython(code);
   calcul = py.globals.get("calculer");
   predire = py.globals.get("predire");
