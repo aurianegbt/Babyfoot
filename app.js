@@ -16,6 +16,7 @@ let predire = null;         // fonction Python predire()
 const $ = (s) => document.querySelector(s);
 const norm = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 const fmt = (x) => x.toFixed(1).replace(".", ",");
+const fmtN = (x) => String(x).replace(".", ",");
 const SEUIL_SERIE = 3;   
 
 // ---------- Chargement ----------
@@ -62,18 +63,20 @@ async function actualiser() {
     $("#etat").textContent = `${data.nb_parties} matchs pris en compte`;
     $("#podiums").hidden = false;
     $("#classement").hidden = false;
-    $("#prediction").hidden = false;
     $("#mentions").hidden = false;
     const ul = $("#avertissements");
     ul.replaceChildren(...data.avertissements.map((a) => Object.assign(document.createElement("li"), { textContent: a })));
     construireFiltre();
     construireFiltreCourbe();
     remplirSuggestions();
+    remplirChoixJoueur();
     afficher();
     afficherMentions();
+    afficherRecents();
   } catch (e) {
     $("#etat").textContent = "Erreur : " + e.message;
   }
+    if (!$("#vue-joueur").hidden) afficherFiche();
 }
 
 // ---------- Photos ----------
@@ -141,6 +144,8 @@ function afficherTable() {
       b.title = l.serie + " victoires d'affilée";
       tdJoueur.append(b);
     }
+    tdJoueur.title = "Voir la fiche";
+    tdJoueur.addEventListener("click", () => ouvrirFiche(l.joueur));
     tr.append(
       cell(i + 1),
       tdJoueur,
@@ -273,6 +278,150 @@ function afficherCourbe() {
   construireLegende(noms);
 }
 
+// ---------- Affichage d'un match ----------
+function elementMatch(m, nom) {
+  const d = document.createElement("div");
+  d.className = "match";
+  const gagnantA = m.sa > m.sb, nul = m.sa === m.sb;
+  if (nom) d.classList.add(nul ? "nul" : (m.a.includes(nom) === gagnantA ? "gagne" : "perdu"));
+  const eq = (noms, gagnant) => Object.assign(document.createElement("div"), {
+    className: "eq" + (gagnant ? " gagnant" : ""), textContent: noms.join(" / "),
+  });
+  const sc = Object.assign(document.createElement("div"), { className: "sc", textContent: `${m.sa} – ${m.sb}` });
+  if (m.manches > 1) {
+    const s = document.createElement("small");
+    s.textContent = m.manches + " manches";
+    sc.append(s);
+  }
+  d.append(eq(m.a, gagnantA), sc, eq(m.b, !gagnantA && !nul));
+  return d;
+}
+
+function afficherRecents() {
+  const r = data.liste_matchs.slice(-5).reverse();
+  $("#recents").hidden = !r.length;
+  $("#liste-recents").replaceChildren(...r.map((m) => elementMatch(m)));
+}
+
+// ---------- Fiche joueur ----------
+let courbeJoueur = null;
+
+function remplirChoixJoueur() {
+  const sel = $("#choix-joueur");
+  const actuel = sel.value;
+  sel.replaceChildren(...data.joueurs.map((j) => Object.assign(document.createElement("option"), { value: j, textContent: j })));
+  if (data.joueurs.includes(actuel)) sel.value = actuel;
+}
+
+function ouvrirFiche(nom) {
+  $("#choix-joueur").value = nom;
+  montrerVue("joueur");
+}
+
+function carteStat(titre, valeur, sous) {
+  const c = document.createElement("div");
+  c.className = "stat";
+  c.append(
+    Object.assign(document.createElement("div"), { className: "titre", textContent: titre }),
+    Object.assign(document.createElement("div"), { className: "valeur", textContent: valeur }),
+    Object.assign(document.createElement("div"), { className: "sous", textContent: sous || "" }),
+  );
+  return c;
+}
+
+function listeBilan(zone, map) {
+  const lignes = Object.entries(map).sort((x, y) => y[1].m - x[1].m || y[1].v - x[1].v);
+  zone.replaceChildren(...lignes.map(([n, b]) => {
+    const li = document.createElement("li");
+    li.append(
+      Object.assign(document.createElement("span"), { textContent: n }),
+      Object.assign(document.createElement("span"), { textContent: `${Math.round((100 * b.v) / b.m)} % (${b.m} match${b.m > 1 ? "s" : ""})` }),
+    );
+    return li;
+  }));
+}
+
+function afficherFiche() {
+  if (!data || !data.joueurs.length) return;
+  const nom = $("#choix-joueur").value || data.joueurs[0];
+  const st = data.stats_joueurs[nom];
+  $("#fiche").hidden = false;
+  $("#fiche-entete").replaceChildren(
+    avatar(nom, "grand"),
+    Object.assign(document.createElement("div"), { className: "fiche-nom", textContent: nom }),
+  );
+
+  // Matchs (fusionnés) de ce joueur
+  const mj = data.liste_matchs
+    .filter((m) => m.a.includes(nom) || m.b.includes(nom))
+    .map((m) => {
+      const dansA = m.a.includes(nom);
+      const equipe = dansA ? m.a : m.b, adv = dansA ? m.b : m.a;
+      const pour = dansA ? m.sa : m.sb, contre = dansA ? m.sb : m.sa;
+      return { m, adv, copain: equipe.find((x) => x !== nom), res: pour > contre ? 1 : pour === contre ? 0.5 : 0 };
+    });
+  const parCopain = {}, parAdv = {};
+  mj.forEach((x) => {
+    const b = (parCopain[x.copain] ||= { m: 0, v: 0 });
+    b.m++; b.v += x.res;
+    x.adv.forEach((a) => {
+      const c = (parAdv[a] ||= { m: 0, v: 0 });
+      c.m++; c.v += x.res;
+    });
+  });
+  // meilleur = taux max, sinon taux min ; 3 matchs minimum
+  const choix = (map, meilleur) => Object.entries(map)
+    .filter(([, b]) => b.m >= 3)
+    .sort((x, y) => (meilleur ? 1 : -1) * (y[1].v / y[1].m - x[1].v / x[1].m) || y[1].m - x[1].m)[0];
+
+  const cartePoste = (p, label) => {
+    const liste = data.classement[p];
+    const i = liste.findIndex((l) => l.joueur === nom);
+    if (i < 0) return carteStat(label, "—", "jamais joué");
+    const l = liste[i];
+    return carteStat(label, `#${i + 1} / ${liste.length}`, `${fmt(l.score)} pts · ${l.matchs} match${l.matchs > 1 ? "s" : ""}`);
+  };
+
+  const cartes = [
+    carteStat("Matchs joués", st.matchs),
+    carteStat("Victoires", st.matchs ? Math.round((100 * st.victoires) / st.matchs) + " %" : "—", `${fmtN(st.victoires)} sur ${st.matchs}`),
+    carteStat("Série en cours", st.serie, "victoires d'affilée"),
+    carteStat("Record de série", st.serie_max, "victoires d'affilée"),
+    carteStat("Pire série noire", st.pertes_max, "défaites d'affilée"),
+    cartePoste("att", "⚔️ Attaque"),
+    cartePoste("def", "🛡️ Défense"),
+  ];
+  const bp = choix(parCopain, true);
+  if (bp) cartes.push(carteStat("🤝 Meilleur duo", bp[0], `${Math.round((100 * bp[1].v) / bp[1].m)} % sur ${bp[1].m} matchs`));
+  const bn = choix(parAdv, false);
+  if (bn) cartes.push(carteStat("😈 Bête noire", bn[0], `${Math.round((100 * bn[1].v) / bn[1].m)} % de victoires contre`));
+  $("#fiche-stats").replaceChildren(...cartes);
+
+  listeBilan($("#fiche-partenaires"), parCopain);
+  listeBilan($("#fiche-adversaires"), parAdv);
+  $("#fiche-recents").replaceChildren(...mj.slice(-5).reverse().map((x) => elementMatch(x.m, nom)));
+
+  // Courbe personnelle (attaque + défense)
+  if (!window.Chart) return;
+  const n = data.nb_parties;
+  const jeux = [["att", "Attaque", "#e63946"], ["def", "Défense", "#1d3557"]].map(([p, label, col]) => {
+    const arr = new Array(n).fill(null);
+    data.historique.filter((h) => h.joueur === nom && h.poste === p).forEach((h) => { arr[h.partie - 1] = h.score; });
+    return { label, data: arr, borderColor: col, backgroundColor: col, borderWidth: 3, pointRadius: 0, tension: 0.25, spanGaps: true };
+  }).filter((d) => d.data.some((v) => v !== null));
+  if (courbeJoueur) courbeJoueur.destroy();
+  courbeJoueur = new Chart($("#graphique-joueur"), {
+    type: "line",
+    data: { labels: Array.from({ length: n }, (_, i) => i + 1), datasets: jeux },
+    options: {
+      animation: false,
+      maintainAspectRatio: false,
+      interaction: { mode: "nearest", intersect: false },
+      scales: { x: { title: { display: true, text: "Partie" } }, y: { title: { display: true, text: "Score" } } },
+    },
+  });
+}
+
 // ---------- Filtre de joueurs ----------
 function construireFiltre() {
   const zone = $("#liste-joueurs");
@@ -346,10 +495,11 @@ function afficherMentions() {
 }
 
 // ---------- Navigation entre les deux vues ----------
+const VUES = ["classement", "joueur", "prediction", "saisie"];
 function montrerVue(v) {
-  $("#vue-classement").hidden = v !== "classement";
-  $("#vue-saisie").hidden = v !== "saisie";
-  $("#nav").textContent = v === "saisie" ? "← Classement" : "✚ Saisie d'un score";
+  VUES.forEach((x) => { $("#vue-" + x).hidden = x !== v; });
+  document.querySelectorAll("#menu button").forEach((b) => b.classList.toggle("actif", b.dataset.vue === v));
+  if (v === "joueur" && data) afficherFiche();
   window.scrollTo(0, 0);
 }
 
@@ -487,11 +637,13 @@ document.querySelectorAll("#courbe .onglets button").forEach((b) =>
   }),
 );
 
-$("#nav").addEventListener("click", () => {
-  const versSaisie = $("#vue-saisie").hidden;
-  if (versSaisie) message("");
-  montrerVue(versSaisie ? "saisie" : "classement");
-});
+document.querySelectorAll("#menu button").forEach((b) =>
+  b.addEventListener("click", () => {
+    if (b.dataset.vue === "saisie") message("");
+    montrerVue(b.dataset.vue);
+  }),
+);
+$("#choix-joueur").addEventListener("change", afficherFiche);
 
 $("#tous").addEventListener("click", () => toutCocher(true));
 $("#aucun").addEventListener("click", () => toutCocher(false));

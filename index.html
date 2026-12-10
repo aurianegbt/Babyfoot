@@ -14,11 +14,19 @@
   <h1>Classement Babyfoot</h1>
   <div class="header-boutons">
     <button id="refresh" type="button">↻ Actualiser</button>
-    <button id="nav" type="button">✚ Saisie d'un score</button>
   </div>
+  <nav id="menu">
+    <button type="button" data-vue="classement" class="actif">🏆 Classement</button>
+    <button type="button" data-vue="joueur">👤 Joueur</button>
+    <button type="button" data-vue="prediction">🔮 Prédicteur</button>
+    <button type="button" data-vue="saisie">✚ Saisie</button>
+  </nav>
 </header>
-  <main>
-     <div id="vue-classement">
+
+<main>
+
+  <!-- ========== VUE 1 : CLASSEMENT ========== -->
+  <div id="vue-classement">
     <p id="etat">Chargement…</p>
     <ul id="avertissements"></ul>
 
@@ -32,11 +40,6 @@
         <div class="podium" id="podium-def"></div>
       </div>
     </section>
-    
-    <section id="mentions" hidden>
-  <h2>🏅 Mentions spéciales</h2>
-  <div id="liste-mentions"></div>
-</section>
 
     <section id="classement" hidden>
       <div class="onglets">
@@ -62,56 +65,88 @@
       </div>
       <p class="legende">Score = niveau − 3 × incertitude (classement prudent). L'incertitude (±) baisse à chaque match joué.</p>
     </section>
-    
-<section id="courbe" hidden>
-  <h2 id="titre-courbe">Évolution des scores</h2>
-  <div class="onglets">
-    <button type="button" data-poste="att" class="actif">Attaque</button>
-    <button type="button" data-poste="def">Défense</button>
-  </div>
-  <details class="filtre" id="filtre-courbe">
-    <summary>Joueurs de la courbe</summary>
-    <div class="filtre-actions">
-      <button type="button" id="courbe-defaut">Par défaut (5 matchs min.)</button>
-      <button type="button" id="courbe-tous">Tous</button>
-      <button type="button" id="courbe-aucun">Aucun</button>
-    </div>
-    <div id="liste-courbe"></div>
-  </details>
-  <div class="courbe-wrap"><canvas id="graphique"></canvas></div>
-  <div id="legende"></div>
-</section>
 
-<section id="prediction" hidden>
-  <h2>🔮 Prédicteur de score</h2>
-  <form id="form-prediction" autocomplete="off">
-    <div class="equipes">
-      <fieldset>
-        <legend>Équipe A</legend>
-        <label>Attaquant·e <input name="att_a" list="joueurs-liste" required maxlength="30"></label>
-        <label>Défenseur·se <input name="def_a" list="joueurs-liste" required maxlength="30"></label>
-      </fieldset>
-      <fieldset>
-        <legend>Équipe B</legend>
-        <label>Attaquant·e <input name="att_b" list="joueurs-liste" required maxlength="30"></label>
-        <label>Défenseur·se <input name="def_b" list="joueurs-liste" required maxlength="30"></label>
-      </fieldset>
-    </div>
-    <button type="submit" id="predire">Prédire</button>
-  </form>
-  <div id="resultat-prediction" hidden>
-    <div class="barre-proba">
-      <div id="proba-a"></div>
-      <div id="proba-b"></div>
-    </div>
-    <p id="score-probable"></p>
-  </div>
-  <p class="legende">Basé sur les niveaux et incertitudes actuels. Score probable = estimation indicative.</p>
-</section>
+    <section id="courbe" hidden>
+      <h2 id="titre-courbe">Évolution des scores</h2>
+      <div class="onglets">
+        <button type="button" data-poste="att" class="actif">Attaque</button>
+        <button type="button" data-poste="def">Défense</button>
+      </div>
+      <details class="filtre" id="filtre-courbe">
+        <summary>Joueurs de la courbe</summary>
+        <div class="filtre-actions">
+          <button type="button" id="courbe-defaut">Par défaut (5 matchs min.)</button>
+          <button type="button" id="courbe-tous">Tous</button>
+          <button type="button" id="courbe-aucun">Aucun</button>
+        </div>
+        <div id="liste-courbe"></div>
+      </details>
+      <div class="courbe-wrap"><canvas id="graphique"></canvas></div>
+      <div id="legende"></div>
+    </section>
 
- </div>   
- 
- <section id="vue-saisie" hidden>
+    <section id="mentions" hidden>
+      <h2>🏅 Mentions spéciales</h2>
+      <div id="liste-mentions"></div>
+    </section>
+
+    <section id="recents" hidden>
+      <h2>🕒 Derniers matchs</h2>
+      <div id="liste-recents"></div>
+    </section>
+  </div>
+  <!-- ========== FIN VUE 1 ========== -->
+
+  <!-- ========== VUE 2 : FICHE JOUEUR ========== -->
+  <section id="vue-joueur" hidden>
+    <h2>Fiche joueur</h2>
+    <select id="choix-joueur"></select>
+    <div id="fiche" hidden>
+      <div id="fiche-entete"></div>
+      <div id="fiche-stats"></div>
+      <h3>Évolution du score</h3>
+      <div class="courbe-wrap"><canvas id="graphique-joueur"></canvas></div>
+      <div class="fiche-listes">
+        <div><h3>Avec qui ?</h3><ul id="fiche-partenaires" class="bilan"></ul></div>
+        <div><h3>Contre qui ?</h3><ul id="fiche-adversaires" class="bilan"></ul></div>
+      </div>
+      <h3>Derniers matchs</h3>
+      <div id="fiche-recents"></div>
+    </div>
+  </section>
+
+  <!-- ========== VUE 3 : PRÉDICTEUR ========== -->
+  <section id="vue-prediction" hidden>
+    <section id="prediction">
+      <h2>🔮 Prédicteur de score</h2>
+      <form id="form-prediction" autocomplete="off">
+        <div class="equipes">
+          <fieldset>
+            <legend>Équipe A</legend>
+            <label>Attaquant·e <input name="att_a" list="joueurs-liste" required maxlength="30"></label>
+            <label>Défenseur·se <input name="def_a" list="joueurs-liste" required maxlength="30"></label>
+          </fieldset>
+          <fieldset>
+            <legend>Équipe B</legend>
+            <label>Attaquant·e <input name="att_b" list="joueurs-liste" required maxlength="30"></label>
+            <label>Défenseur·se <input name="def_b" list="joueurs-liste" required maxlength="30"></label>
+          </fieldset>
+        </div>
+        <button type="submit" id="predire">Prédire</button>
+      </form>
+      <div id="resultat-prediction" hidden>
+        <div class="barre-proba">
+          <div id="proba-a"></div>
+          <div id="proba-b"></div>
+        </div>
+        <p id="score-probable"></p>
+      </div>
+      <p class="legende">Basé sur les niveaux et incertitudes actuels. Score probable = estimation indicative.</p>
+    </section>
+  </section>
+
+  <!-- ========== VUE 4 : SAISIE ========== -->
+  <section id="vue-saisie" hidden>
     <h2>Saisie d'un score</h2>
     <form id="form-saisie" autocomplete="off">
       <div class="equipes">
@@ -128,17 +163,18 @@
           <label>Buts <input name="score_b" type="number" min="0" max="10" step="1" inputmode="numeric" required></label>
         </fieldset>
       </div>
-      <datalist id="joueurs-liste"></datalist>
       <button type="submit" id="envoyer">Enregistrer le match</button>
       <p id="saisie-msg" role="status"></p>
     </form>
     <p class="legende">Si les rôles changent en cours de match, saisis deux matchs (un par composition).</p>
   </section>
-  
-  </main>  
 
-  <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
-  <script src="app.js"></script>
+  <datalist id="joueurs-liste"></datalist>
+
+</main>
+
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

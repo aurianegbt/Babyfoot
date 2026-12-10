@@ -35,6 +35,7 @@ class Classement:
         self.duos = {}         # (joueur1, joueur2) trié -> [matchs, victoires]
         self.record_ecart = None
         self.record_upset = None
+        self.liste_matchs = []
 
         # --- stats par LIGNE (variations de score) ---
         self.bond = None
@@ -116,6 +117,10 @@ class Classement:
         gagne_a = 0.5 if ta == tb else float(ta > tb)
 
         self.nb_matchs += 1
+        self.liste_matchs.append({
+            "n": self.nb_matchs, "a": eq_a, "b": eq_b,
+            "sa": ta, "sb": tb, "manches": len(groupe),
+        })
         for equipe, gagne in ((eq_a, gagne_a), (eq_b, 1 - gagne_a)):
             self._series(equipe, gagne)
             for j in equipe:
@@ -254,6 +259,14 @@ def calculer(texte_csv: str) -> str:
         "historique": c.historique,
         "avertissements": avertissements,
         "mentions": _mentions(c),
+        "liste_matchs": c.liste_matchs,
+        "stats_joueurs": {
+            j: {
+                "matchs": c.total.get(j, 0), "victoires": c.vic.get(j, 0),
+                "serie": c.serie.get(j, 0), "serie_max": c.serie_max.get(j, 0),
+                "pertes_max": c.pertes_max.get(j, 0),
+            } for j in joueurs_tous
+        },
     }, ensure_ascii=False)
 
 
