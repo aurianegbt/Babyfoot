@@ -16,6 +16,7 @@ let predire = null;         // fonction Python predire()
 const $ = (s) => document.querySelector(s);
 const norm = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 const fmt = (x) => x.toFixed(1).replace(".", ",");
+const SEUIL_SERIE = 3;   
 
 // ---------- Chargement ----------
 async function initPython() {
@@ -62,12 +63,14 @@ async function actualiser() {
     $("#podiums").hidden = false;
     $("#classement").hidden = false;
     $("#prediction").hidden = false;
+    $("#mentions").hidden = false;
     const ul = $("#avertissements");
     ul.replaceChildren(...data.avertissements.map((a) => Object.assign(document.createElement("li"), { textContent: a })));
     construireFiltre();
     construireFiltreCourbe();
     remplirSuggestions();
     afficher();
+    afficherMentions();
   } catch (e) {
     $("#etat").textContent = "Erreur : " + e.message;
   }
@@ -131,7 +134,13 @@ function afficherTable() {
     const tdJoueur = document.createElement("td");
     tdJoueur.className = "joueur";
     tdJoueur.append(avatar(l.joueur, "mini"), document.createTextNode(l.joueur));
-
+    if (l.serie >= SEUIL_SERIE) {
+      const b = document.createElement("span");
+      b.className = "serie";
+      b.textContent = "🔥 " + l.serie;
+      b.title = l.serie + " victoires d'affilée";
+      tdJoueur.append(b);
+    }
     tr.append(
       cell(i + 1),
       tdJoueur,
@@ -290,6 +299,50 @@ function majSelection() {
 function toutCocher(valeur) {
   document.querySelectorAll("#liste-joueurs input").forEach((c) => (c.checked = valeur));
   majSelection();
+}
+
+// ---------- Mentions spéciales ----------
+function afficherMentions() {
+  const m = data.mentions;
+  const cartes = [];
+  const ajouter = (emoji, titre, texte) => cartes.push([emoji, titre, texte]);
+  const qui = (x) => x.joueurs.join(" & ");
+  const equipe = (noms) => noms.join(" / ");
+  const poste = (p) => (p === "att" ? "attaque" : "défense");
+
+  if (m.serie_max)
+    ajouter("👑", "Plus longue série de victoires", `${qui(m.serie_max)} : ${m.serie_max.valeur} d'affilée`);
+  if (m.serie_en_cours && m.serie_en_cours.valeur >= 2)
+    ajouter("🔥", "Série en cours", `${qui(m.serie_en_cours)} : ${m.serie_en_cours.valeur} d'affilée`);
+  if (m.defaites_max)
+    ajouter("💀", "Pire série noire", `${qui(m.defaites_max)} : ${m.defaites_max.valeur} défaites d'affilée`);
+/*  if (m.ecart)
+    ajouter("💥", "Plus grosse victoire", `${equipe(m.ecart.gagnants)} ont battu ${equipe(m.ecart.perdants)} ${m.ecart.score}`);*/
+/*  if (m.upset)
+    ajouter("😱", "Plus gros exploit", `${equipe(m.upset.gagnants)} ont battu ${equipe(m.upset.perdants)} ${m.upset.score} avec seulement ${m.upset.proba} % de chances`);*/
+/*  if (m.pic)
+    ajouter("⭐", "Record de score", `${m.pic.joueur} (${poste(m.pic.poste)}) : ${fmt(m.pic.score)} pts`);*/
+/*  if (m.bond)
+    ajouter("📈", "Plus gros bond", `${m.bond.joueur} (${poste(m.bond.poste)}) : +${fmt(m.bond.valeur)} pts en un match`);
+  if (m.chute)
+    ajouter("📉", "Plus grosse chute", `${m.chute.joueur} (${poste(m.chute.poste)}) : ${fmt(m.chute.valeur)} pts en un match`);*/
+  if (m.meilleur_taux)
+    ajouter("🎯", "Meilleur taux de victoire", `${qui(m.meilleur_taux)} : ${m.meilleur_taux.valeur} % (10 matchs min.)`);
+  if (m.plus_actif)
+    ajouter("🏃", "Le plus accro", `${qui(m.plus_actif)} : ${m.plus_actif.valeur} matchs joués`);
+  if (m.duo)
+    ajouter("🤝", "Meilleur duo", `${m.duo.att} (att) + ${m.duo.def} (déf) : ${m.duo.taux} % de victoires sur ${m.duo.matchs} matchs`);
+
+  $("#liste-mentions").replaceChildren(...cartes.map(([emoji, titre, texte]) => {
+    const c = document.createElement("div");
+    c.className = "mention";
+    c.append(
+      Object.assign(document.createElement("div"), { className: "emoji", textContent: emoji }),
+      Object.assign(document.createElement("div"), { className: "titre", textContent: titre }),
+      Object.assign(document.createElement("div"), { className: "texte", textContent: texte }),
+    );
+    return c;
+  }));
 }
 
 // ---------- Navigation entre les deux vues ----------

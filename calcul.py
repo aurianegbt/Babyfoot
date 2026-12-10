@@ -7,7 +7,8 @@ from openskill.models import PlackettLuce
 MODELE = PlackettLuce()  # mu initial 25, sigma initial 8,33
 
 POSTES = ("att", "def")
-DERNIER = None
+DERNIER = None  # dernier classement calculé, utilisé par predire()
+
 
 def facteur_ecart(score_a: int, score_b: int) -> float:
     """Amplifie la mise à jour selon l'écart de buts.
@@ -18,10 +19,26 @@ def facteur_ecart(score_a: int, score_b: int) -> float:
 class Classement:
     def __init__(self):
         self.notes = {}   # (joueur, poste) -> rating OpenSkill
-        self.matchs = {}  # (joueur, poste) -> nombre de matchs joués
+        self.matchs = {}  # (joueur, poste) -> nombre de lignes jouées à ce poste
         self.victoires = {}
-        self.nb_parties = 0
-        self.historique = []  # note après chaque partie
+        self.nb_parties = 0   # nombre de lignes (sert à l'axe de la courbe)
+        self.historique = []  # note après chaque ligne
+
+        # --- stats par MATCH (lignes à postes échangés fusionnées) ---
+        self.nb_matchs = 0
+        self.total = {}        # joueur -> matchs joués
+        self.vic = {}          # joueur -> victoires
+        self.serie = {}        # joueur -> victoires d'affilée en cours
+        self.serie_max = {}
+        self.pertes = {}
+        self.pertes_max = {}
+        self.duos = {}         # (joueur1, joueur2) trié -> [matchs, victoires]
+        self.record_ecart = None
+        self.record_upset = None
+
+        # --- stats par LIGNE (variations de score) ---
+        self.bond = None
+        self.chute = None
 
     def note(self, joueur, poste):
         cle = (joueur, poste)
@@ -38,9 +55,18 @@ class Classement:
     def equipe(self, att, def_):
         return [self.note(att, "att"), self.note(def_, "def")]
 
+    def _bond(self, cle, gain):
+        info = {"joueur": cle[0], "poste": cle[1], "valeur": round(gain, 1), "partie": self.nb_parties}
+        if self.bond is None or gain > self.bond["valeur"]:
+            self.bond = info
+        if self.chute is None or gain < self.chute["valeur"]:
+            self.chute = info
+
     def jouer(self, att_a, def_a, att_b, def_b, score_a, score_b):
+        """Met à jour les notes pour UNE ligne. Renvoie les chances de victoire avant la ligne."""
         cles = [[(att_a, "att"), (def_a, "def")], [(att_b, "att"), (def_b, "def")]]
         avant = [self.equipe(att_a, def_a), self.equipe(att_b, def_b)]
+        proba = MODELE.predict_win(avant)
         apres = MODELE.rate(avant, scores=[score_a, score_b])
         f = facteur_ecart(score_a, score_b)
         self.nb_parties += 1
@@ -51,18 +77,122 @@ class Classement:
                 nouveau.mu = ancien.mu + (nouveau.mu - ancien.mu) * f
                 nouveau.name = ancien.name
                 self.notes[cle] = nouveau
+                # on ignore les 5 premiers matchs (l'incertitude gonfle les variations)
+                if self.matchs[cle] >= 5:
+                    self._bond(cle, nouveau.ordinal() - ancien.ordinal())
                 self.matchs[cle] += 1
                 self.victoires[cle] += gagne
                 self.historique.append({
                     "partie": self.nb_parties, "joueur": cle[0], "poste": cle[1],
                     "score": round(nouveau.ordinal(), 2),
                 })
+        return proba
+
+    # ----- stats par match (groupe = lignes d'un même match) -----
+    def _series(self, joueurs, gagne):
+        for j in joueurs:
+            if gagne == 1:
+                self.serie[j] = self.serie.get(j, 0) + 1
+                self.pertes[j] = 0
+            elif gagne == 0:
+                self.pertes[j] = self.pertes.get(j, 0) + 1
+                self.serie[j] = 0
+            else:  # nul : casse les deux séries
+                self.serie[j] = 0
+                self.pertes[j] = 0
+            self.serie_max[j] = max(self.serie_max.get(j, 0), self.serie[j])
+            self.pertes_max[j] = max(self.pertes_max.get(j, 0), self.pertes[j])
+
+    def clore_match(self, groupe, proba0):
+        """groupe : liste de (joueurs[4], score_a, score_b). proba0 : chances avant la 1re ligne."""
+        eq_a, eq_b = list(groupe[0][0][:2]), list(groupe[0][0][2:])
+        ref = frozenset(eq_a)
+        ta = tb = 0
+        for joueurs, sa, sb in groupe:
+            if frozenset(joueurs[:2]) == ref:
+                ta += sa; tb += sb
+            else:  # équipes inversées (A/B) dans cette ligne
+                ta += sb; tb += sa
+        gagne_a = 0.5 if ta == tb else float(ta > tb)
+
+        self.nb_matchs += 1
+        for equipe, gagne in ((eq_a, gagne_a), (eq_b, 1 - gagne_a)):
+            self._series(equipe, gagne)
+            for j in equipe:
+                self.total[j] = self.total.get(j, 0) + 1
+                self.vic[j] = self.vic.get(j, 0) + gagne
+            duo = self.duos.setdefault(tuple(sorted(equipe)), [0, 0.0])
+            duo[0] += 1
+            duo[1] += gagne
+
+        if ta == tb:
+            return
+        a_gagne = ta > tb
+        info = {
+            "gagnants": eq_a if a_gagne else eq_b,
+            "perdants": eq_b if a_gagne else eq_a,
+            "score": f"{max(ta, tb)}-{min(ta, tb)}",
+            "partie": self.nb_parties,
+        }
+        ecart = abs(ta - tb)
+        if self.record_ecart is None or ecart > self.record_ecart["ecart"]:
+            self.record_ecart = {**info, "ecart": ecart}
+        p = proba0[0] if a_gagne else proba0[1]
+        if self.record_upset is None or p < self.record_upset["proba"]:
+            self.record_upset = {**info, "proba": p}
+
+
+def _meilleurs(d):
+    """{joueur: valeur} -> {"valeur": max, "joueurs": [ex æquo]} (ou None)."""
+    if not d:
+        return None
+    m = max(d.values())
+    if m <= 0:
+        return None
+    return {"valeur": m, "joueurs": sorted(j for j, v in d.items() if v == m)}
+
+
+def _mentions(c):
+    taux = {j: round(100 * c.vic[j] / c.total[j]) for j in c.total if c.total[j] >= 10}
+    pic = max(c.historique, key=lambda h: h["score"], default=None)
+
+    duos = [(k, v) for k, v in c.duos.items() if v[0] >= 5]
+    duo = max(duos, key=lambda kv: (kv[1][1] / kv[1][0], kv[1][0]), default=None)
+
+    upset = c.record_upset if c.record_upset and c.record_upset["proba"] < 0.5 else None
+    if upset:
+        upset = {**upset, "proba": round(upset["proba"] * 100)}
+
+    return {
+        "serie_max": _meilleurs(c.serie_max),
+        "serie_en_cours": _meilleurs(c.serie),
+        "defaites_max": _meilleurs(c.pertes_max),
+        "plus_actif": _meilleurs(c.total),
+        "meilleur_taux": _meilleurs(taux),
+        "pic": pic,
+        "ecart": c.record_ecart,
+        "upset": upset,
+        "bond": c.bond if c.bond and c.bond["valeur"] > 0 else None,
+        "chute": c.chute if c.chute and c.chute["valeur"] < 0 else None,
+        "duo": None if duo is None else {
+            "joueurs": list(duo[0]),
+            "matchs": duo[1][0], "taux": round(100 * duo[1][1] / duo[1][0]),
+        },
+    }
+
+
+def _meme_match(prec, joueurs):
+    """Mêmes équipes que la ligne précédente, avec au moins un échange de postes ?"""
+    eq = lambda j: frozenset({frozenset(j[:2]), frozenset(j[2:])})
+    return eq(prec) == eq(joueurs) and tuple(prec) != tuple(joueurs)
 
 
 def calculer(texte_csv: str) -> str:
     """Prend le texte du CSV, renvoie un JSON (classements, historique, avertissements)."""
+    global DERNIER
     c = Classement()
     avertissements = []
+    lignes_ok = []
     lecteur = csv.DictReader(io.StringIO(texte_csv.lstrip("\ufeff"), newline=""))
     for n, brut in enumerate(lecteur, start=2):
         ligne = {(k or "").strip(): v for k, v in brut.items() if isinstance(v, str) or v is None}
@@ -77,9 +207,26 @@ def calculer(texte_csv: str) -> str:
         if len(set(joueurs)) != 4 or "" in joueurs:
             avertissements.append(f"Ligne {n} ignorée : il faut 4 joueurs différents.")
             continue
-        c.jouer(*joueurs, sa, sb)
-    global DERNIER
+        lignes_ok.append((joueurs, sa, sb))
+
+    # Regroupement : lignes consécutives = même match si postes échangés
+    groupes = []
+    for ligne in lignes_ok:
+        if groupes and _meme_match(groupes[-1][-1][0], ligne[0]):
+            groupes[-1].append(ligne)
+        else:
+            groupes.append([ligne])
+
+    for groupe in groupes:
+        proba0 = None
+        for joueurs, sa, sb in groupe:
+            p = c.jouer(*joueurs, sa, sb)
+            if proba0 is None:
+                proba0 = p
+        c.clore_match(groupe, proba0)
+
     DERNIER = c
+
     classement = {}
     for poste in POSTES:
         lignes = [(j, r) for (j, p), r in c.notes.items() if p == poste]
@@ -93,6 +240,7 @@ def calculer(texte_csv: str) -> str:
                 "sigma": round(r.sigma, 2),
                 "matchs": c.matchs[(j, poste)],
                 "taux": c.victoires[(j, poste)] / c.matchs[(j, poste)],
+                "serie": c.serie.get(j, 0),
             }
             for j, r in lignes
         ]
@@ -102,16 +250,18 @@ def calculer(texte_csv: str) -> str:
         "classement": classement,
         "joueurs": joueurs_tous,
         "nb_parties": c.nb_parties,
+        "nb_matchs": c.nb_matchs,
         "historique": c.historique,
         "avertissements": avertissements,
+        "mentions": _mentions(c),
     }, ensure_ascii=False)
+
 
 def predire(att_a: str, def_a: str, att_b: str, def_b: str) -> str:
     """Probabilité de victoire de chaque équipe + score probable (indicatif)."""
     c = DERNIER
 
     def rating(joueur, poste):
-        # ne modifie pas le classement : un inconnu prend le niveau par défaut
         cle = (joueur, poste)
         if cle in c.notes:
             return c.notes[cle]
@@ -126,7 +276,6 @@ def predire(att_a: str, def_a: str, att_b: str, def_b: str) -> str:
     ]
     pa, pb = MODELE.predict_win(equipes)
 
-    # Score probable : le favori marque 10, l'autre équipe en proportion de ses chances
     fav, p = (pa, "a") if pa >= pb else (pb, "b")
     perdant = min(9, round(10 * (1 - fav) / fav * 0.9))
     score_a, score_b = (10, perdant) if p == "a" else (perdant, 10)

@@ -168,3 +168,17 @@ header #nav { background: var(--jaune); color: var(--vert-fonce); }
 #proba-a { background: var(--vert); }
 #proba-b { background: var(--orange); }
 #score-probable { text-align: center; font-weight: 700; }
+
+.serie {
+  margin-left: auto; padding: 2px 8px; border-radius: 999px;
+  background: var(--orange); color: #fff; font-size: .75rem; font-weight: 800;
+}
+
+#mentions { margin-top: 18px; background: #fff; border-radius: 18px; padding: 14px; box-shadow: 0 4px 14px rgba(11,93,42,.15); }
+#mentions h2 { margin: 0 0 12px; text-align: center; color: var(--vert-fonce); font-size: 1.1rem; }
+#liste-mentions { display: grid; gap: 10px; grid-template-columns: 1fr; }
+@media (min-width: 700px) { #liste-mentions { grid-template-columns: 1fr 1fr; } }
+.mention { background: var(--vert-clair); border-radius: 14px; padding: 12px 14px; }
+.mention .emoji { font-size: 1.6rem; }
+.mention .titre { font-weight: 800; color: var(--vert-fonce); margin: 2px 0 4px; }
+.mention .texte { font-size: .95rem; }
