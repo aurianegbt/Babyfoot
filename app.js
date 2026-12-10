@@ -397,8 +397,6 @@ function afficherFiche() {
   if (bn) cartes.push(carteStat("😈 Bête noire", bn[0], `${Math.round((100 * bn[1].v) / bn[1].m)} % de victoires contre`));
   $("#fiche-stats").replaceChildren(...cartes);
 
-  listeBilan($("#fiche-partenaires"), parCopain);
-  listeBilan($("#fiche-adversaires"), parAdv);
   $("#fiche-recents").replaceChildren(...mj.slice(-5).reverse().map((x) => elementMatch(x.m, nom)));
 
   // Courbe personnelle (attaque + défense)
