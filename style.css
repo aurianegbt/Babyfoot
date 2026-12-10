@@ -155,3 +155,16 @@ header #nav { background: var(--jaune); color: var(--vert-fonce); }
 #saisie-msg { text-align: center; font-weight: 700; min-height: 1.4em; }
 #saisie-msg.ok { color: var(--vert-fonce); }
 #saisie-msg.erreur { color: #b3261e; }
+
+#prediction { margin-top: 18px; background: #fff; border-radius: 18px; padding: 14px; box-shadow: 0 4px 14px rgba(11,93,42,.15); }
+#prediction h2 { margin: 0 0 10px; text-align: center; color: var(--vert-fonce); font-size: 1.1rem; }
+#form-prediction fieldset { border: 3px solid var(--vert); border-radius: 14px; padding: 10px 14px 14px; margin: 0; }
+#form-prediction legend { font-weight: 800; color: var(--vert-fonce); padding: 0 8px; }
+#form-prediction label { display: block; font-weight: 700; font-size: .9rem; margin-top: 10px; }
+#form-prediction input { width: 100%; margin-top: 4px; padding: 12px; font: inherit; border: 2px solid #b9dcc4; border-radius: 10px; }
+#predire { display: block; width: 100%; margin-top: 16px; padding: 14px; border: 0; border-radius: 12px; font-size: 1.1rem; font-weight: 800; background: var(--vert); color: #fff; cursor: pointer; }
+.barre-proba { display: flex; height: 40px; border-radius: 999px; overflow: hidden; margin-top: 16px; font-weight: 800; color: #fff; }
+.barre-proba div { display: flex; align-items: center; justify-content: center; transition: width .4s; }
+#proba-a { background: var(--vert); }
+#proba-b { background: var(--orange); }
+#score-probable { text-align: center; font-weight: 700; }

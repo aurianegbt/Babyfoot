@@ -11,6 +11,7 @@ let photos = []           // { "Prénom": "fichier.png" }
 let data = null;
 let poste = "att";
 let selection = null;       // null = tous les joueurs, sinon Set de noms
+let predire = null;         // fonction Python predire()
 
 const $ = (s) => document.querySelector(s);
 const norm = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
@@ -24,6 +25,7 @@ async function initPython() {
   const code = await (await fetch("calcul.py")).text();
   py.runPython(code);
   calcul = py.globals.get("calculer");
+  predire = py.globals.get("predire");
 }
 
 async function lireSheet() {
@@ -59,6 +61,7 @@ async function actualiser() {
     $("#etat").textContent = `${data.nb_parties} matchs pris en compte`;
     $("#podiums").hidden = false;
     $("#classement").hidden = false;
+    $("#prediction").hidden = false;
     const ul = $("#avertissements");
     ul.replaceChildren(...data.avertissements.map((a) => Object.assign(document.createElement("li"), { textContent: a })));
     construireFiltre();
@@ -387,6 +390,30 @@ $("#form-saisie").addEventListener("submit", async (e) => {
   } else {
     message("Je n'ai pas pu confirmer l'enregistrement. Vérifie le Sheet avant de renvoyer.", "erreur");
   }
+});
+
+// ---------- Prédicteur ----------
+$("#form-prediction").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!data) return;
+  const f = e.target.elements;
+  const noms = ["att_a", "def_a", "att_b", "def_b"].map((k) => {
+    const n = espaces(f[k].value);
+    return existant(n) || n;
+  });
+  if (new Set(noms.map(norm)).size !== 4) {
+    alert("Il faut 4 joueurs différents.");
+    return;
+  }
+  const r = JSON.parse(predire(...noms));
+  const pa = Math.round(r.pa * 100), pb = 100 - pa;
+  $("#proba-a").style.width = pa + "%";
+  $("#proba-a").textContent = pa + " %";
+  $("#proba-b").style.width = pb + "%";
+  $("#proba-b").textContent = pb + " %";
+  $("#score-probable").textContent =
+    `Score probable : ${noms[0]} / ${noms[1]}  ${r.score_a} – ${r.score_b}  ${noms[2]} / ${noms[3]}`;
+  $("#resultat-prediction").hidden = false;
 });
 
 // ---------- Événements ----------

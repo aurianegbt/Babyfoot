@@ -7,7 +7,7 @@ from openskill.models import PlackettLuce
 MODELE = PlackettLuce()  # mu initial 25, sigma initial 8,33
 
 POSTES = ("att", "def")
-
+DERNIER = None
 
 def facteur_ecart(score_a: int, score_b: int) -> float:
     """Amplifie la mise à jour selon l'écart de buts.
@@ -78,7 +78,8 @@ def calculer(texte_csv: str) -> str:
             avertissements.append(f"Ligne {n} ignorée : il faut 4 joueurs différents.")
             continue
         c.jouer(*joueurs, sa, sb)
-
+    global DERNIER
+    DERNIER = c
     classement = {}
     for poste in POSTES:
         lignes = [(j, r) for (j, p), r in c.notes.items() if p == poste]
@@ -104,3 +105,30 @@ def calculer(texte_csv: str) -> str:
         "historique": c.historique,
         "avertissements": avertissements,
     }, ensure_ascii=False)
+
+def predire(att_a: str, def_a: str, att_b: str, def_b: str) -> str:
+    """Probabilité de victoire de chaque équipe + score probable (indicatif)."""
+    c = DERNIER
+
+    def rating(joueur, poste):
+        # ne modifie pas le classement : un inconnu prend le niveau par défaut
+        cle = (joueur, poste)
+        if cle in c.notes:
+            return c.notes[cle]
+        autre = (joueur, "def" if poste == "att" else "att")
+        if autre in c.notes:
+            return MODELE.rating(mu=c.notes[autre].mu)
+        return MODELE.rating()
+
+    equipes = [
+        [rating(att_a, "att"), rating(def_a, "def")],
+        [rating(att_b, "att"), rating(def_b, "def")],
+    ]
+    pa, pb = MODELE.predict_win(equipes)
+
+    # Score probable : le favori marque 10, l'autre équipe en proportion de ses chances
+    fav, p = (pa, "a") if pa >= pb else (pb, "b")
+    perdant = min(9, round(10 * (1 - fav) / fav * 0.9))
+    score_a, score_b = (10, perdant) if p == "a" else (perdant, 10)
+
+    return json.dumps({"pa": pa, "pb": pb, "score_a": score_a, "score_b": score_b})

@@ -76,6 +76,34 @@
   <div class="courbe-wrap"><canvas id="graphique"></canvas></div>
   <div id="legende"></div>
 </section>
+
+<section id="prediction" hidden>
+  <h2>🔮 Prédicteur de score</h2>
+  <form id="form-prediction" autocomplete="off">
+    <div class="equipes">
+      <fieldset>
+        <legend>Équipe A</legend>
+        <label>Attaquant·e <input name="att_a" list="joueurs-liste" required maxlength="30"></label>
+        <label>Défenseur·se <input name="def_a" list="joueurs-liste" required maxlength="30"></label>
+      </fieldset>
+      <fieldset>
+        <legend>Équipe B</legend>
+        <label>Attaquant·e <input name="att_b" list="joueurs-liste" required maxlength="30"></label>
+        <label>Défenseur·se <input name="def_b" list="joueurs-liste" required maxlength="30"></label>
+      </fieldset>
+    </div>
+    <button type="submit" id="predire">Prédire</button>
+  </form>
+  <div id="resultat-prediction" hidden>
+    <div class="barre-proba">
+      <div id="proba-a"></div>
+      <div id="proba-b"></div>
+    </div>
+    <p id="score-probable"></p>
+  </div>
+  <p class="legende">Basé sur les niveaux et incertitudes actuels. Score probable = estimation indicative.</p>
+</section>
+
  </div>   
  
  <section id="vue-saisie" hidden>
