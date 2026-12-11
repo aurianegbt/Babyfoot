@@ -219,3 +219,18 @@ td.joueur { cursor: pointer; }
 .match.gagne { border-left-color: var(--pelouse); }
 .match.perdu { border-left-color: #b3261e; }
 .match.nul { border-left-color: var(--jaune); }
+
+#cotes { text-align: center; font-weight: 800; color: var(--vert-fonce); }
+
+#vue-matchmaking { background: #fff; border-radius: 18px; padding: 16px; box-shadow: 0 4px 14px rgba(11,93,42,.15); }
+#vue-matchmaking h2 { margin: 0 0 12px; text-align: center; color: var(--vert-fonce); font-size: 1.1rem; }
+#form-matchmaking fieldset { border: 3px solid var(--vert); border-radius: 14px; padding: 10px 14px 14px; margin: 0; }
+#form-matchmaking legend { font-weight: 800; color: var(--vert-fonce); padding: 0 8px; }
+#form-matchmaking label { display: block; font-weight: 700; font-size: .9rem; margin-top: 10px; }
+#form-matchmaking input { width: 100%; margin-top: 4px; padding: 12px; font: inherit; border: 2px solid #b9dcc4; border-radius: 10px; }
+#equilibrer { display: block; width: 100%; margin-top: 16px; padding: 14px; border: 0; border-radius: 12px; font-size: 1.1rem; font-weight: 800; background: var(--vert); color: #fff; cursor: pointer; }
+#resultat-matchmaking { margin-top: 16px; display: grid; gap: 10px; }
+.compo { background: var(--vert-clair); border-radius: 14px; padding: 12px 14px; border-left: 6px solid var(--pelouse); }
+.compo.meilleure { border-left-color: var(--jaune); background: #fff8dc; }
+.compo-titre { font-weight: 800; color: var(--vert-fonce); margin-bottom: 6px; }
+.compo-eq { font-size: .95rem; padding: 2px 0; }

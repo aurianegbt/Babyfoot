@@ -12,6 +12,7 @@ let data = null;
 let poste = "att";
 let selection = null;       // null = tous les joueurs, sinon Set de noms
 let predire = null;         // fonction Python predire()
+let equilibrer = null;      // fonction Python equilibrer()
 
 const $ = (s) => document.querySelector(s);
 const norm = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
@@ -28,6 +29,7 @@ async function initPython() {
   py.runPython(code);
   calcul = py.globals.get("calculer");
   predire = py.globals.get("predire");
+  equilibrer = py.globals.get("equilibrer");
 }
 
 async function lireSheet() {
@@ -478,8 +480,8 @@ function afficherMentions() {
   if (m.plus_actif)
     ajouter("🏃", "Le plus accro", `${qui(m.plus_actif)} : ${m.plus_actif.valeur} matchs joués`);
   if (m.duo)
-    ajouter("🤝", "Meilleur duo", `${m.duo.att} (att) + ${m.duo.def} (déf) : ${m.duo.taux} % de victoires sur ${m.duo.matchs} matchs`);
-
+    ajouter("🤝", "Meilleur duo", `${m.duo.joueurs.join(" & ")} : ${m.duo.taux} % de victoires sur ${m.duo.matchs} matchs`);
+    
   $("#liste-mentions").replaceChildren(...cartes.map(([emoji, titre, texte]) => {
     const c = document.createElement("div");
     c.className = "mention";
@@ -493,7 +495,7 @@ function afficherMentions() {
 }
 
 // ---------- Navigation entre les deux vues ----------
-const VUES = ["classement", "joueur", "prediction", "saisie"];
+const VUES = ["classement", "joueur", "prediction", "matchmaking", "saisie"];
 function montrerVue(v) {
   VUES.forEach((x) => { $("#vue-" + x).hidden = x !== v; });
   document.querySelectorAll("#menu button").forEach((b) => b.classList.toggle("actif", b.dataset.vue === v));
@@ -614,7 +616,45 @@ $("#form-prediction").addEventListener("submit", (e) => {
   $("#proba-b").textContent = pb + " %";
   $("#score-probable").textContent =
     `Score probable : ${noms[0]} / ${noms[1]}  ${r.score_a} – ${r.score_b}  ${noms[2]} / ${noms[3]}`;
+      // Cote décimale = 1 / probabilité 
+  const cote = (p) => (1 / Math.max(p, 0.01)).toFixed(2).replace(".", ",");
+  $("#cotes").textContent =
+    `Cotes : ${noms[0]} / ${noms[1]} → ${cote(r.pa)}   |   ${noms[2]} / ${noms[3]} → ${cote(r.pb)}`;
   $("#resultat-prediction").hidden = false;
+});
+
+// ---------- Matchmaking ----------
+$("#form-matchmaking").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!data) return;
+  const f = e.target.elements;
+  const noms = ["j1", "j2", "j3", "j4"].map((k) => {
+    const n = espaces(f[k].value);
+    return existant(n) || n;
+  });
+  if (new Set(noms.map(norm)).size !== 4) {
+    alert("Il faut 4 joueurs différents.");
+    return;
+  }
+  const options = JSON.parse(equilibrer(...noms));
+  const cote = (p) => (1 / Math.max(p, 0.01)).toFixed(2).replace(".", ",");
+  const zone = $("#resultat-matchmaking");
+  zone.replaceChildren(...options.map((o, i) => {
+    const pa = Math.round(o.pa * 100);
+    const d = document.createElement("div");
+    d.className = "compo" + (i === 0 ? " meilleure" : "");
+    const titre = Object.assign(document.createElement("div"), {
+      className: "compo-titre",
+      textContent: i === 0 ? "✅ Composition la plus équilibrée" : `Option ${i + 1}`,
+    });
+    const eq = (att, def, p) => Object.assign(document.createElement("div"), {
+      className: "compo-eq",
+      textContent: `⚔️ ${att} · 🛡️ ${def} — ${p} % (cote ${cote(p / 100)})`,
+    });
+    d.append(titre, eq(o.att_a, o.def_a, pa), eq(o.att_b, o.def_b, 100 - pa));
+    return d;
+  }));
+  zone.hidden = false;
 });
 
 // ---------- Événements ----------

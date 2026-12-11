@@ -270,22 +270,25 @@ def calculer(texte_csv: str) -> str:
     }, ensure_ascii=False)
 
 
+from itertools import permutations
+
+
+def _rating(c, joueur, poste):
+    cle = (joueur, poste)
+    if cle in c.notes:
+        return c.notes[cle]
+    autre = (joueur, "def" if poste == "att" else "att")
+    if autre in c.notes:
+        return MODELE.rating(mu=c.notes[autre].mu)
+    return MODELE.rating()
+
+
 def predire(att_a: str, def_a: str, att_b: str, def_b: str) -> str:
     """Probabilité de victoire de chaque équipe + score probable (indicatif)."""
     c = DERNIER
-
-    def rating(joueur, poste):
-        cle = (joueur, poste)
-        if cle in c.notes:
-            return c.notes[cle]
-        autre = (joueur, "def" if poste == "att" else "att")
-        if autre in c.notes:
-            return MODELE.rating(mu=c.notes[autre].mu)
-        return MODELE.rating()
-
     equipes = [
-        [rating(att_a, "att"), rating(def_a, "def")],
-        [rating(att_b, "att"), rating(def_b, "def")],
+        [_rating(c, att_a, "att"), _rating(c, def_a, "def")],
+        [_rating(c, att_b, "att"), _rating(c, def_b, "def")],
     ]
     pa, pb = MODELE.predict_win(equipes)
 
@@ -294,3 +297,25 @@ def predire(att_a: str, def_a: str, att_b: str, def_b: str) -> str:
     score_a, score_b = (10, perdant) if p == "a" else (perdant, 10)
 
     return json.dumps({"pa": pa, "pb": pb, "score_a": score_a, "score_b": score_b})
+
+
+def equilibrer(j1: str, j2: str, j3: str, j4: str) -> str:
+    """Les 3 compositions les plus équilibrées parmi les 12 possibles."""
+    c = DERNIER
+    vus, options = set(), []
+    for att_a, def_a, att_b, def_b in permutations([j1, j2, j3, j4]):
+        cle = frozenset({(att_a, def_a), (att_b, def_b)})
+        if cle in vus:          # même composition avec A et B échangées
+            continue
+        vus.add(cle)
+        equipes = [
+            [_rating(c, att_a, "att"), _rating(c, def_a, "def")],
+            [_rating(c, att_b, "att"), _rating(c, def_b, "def")],
+        ]
+        pa, pb = MODELE.predict_win(equipes)
+        options.append({
+            "att_a": att_a, "def_a": def_a, "att_b": att_b, "def_b": def_b,
+            "pa": pa, "pb": pb, "ecart": abs(pa - pb),
+        })
+    options.sort(key=lambda o: o["ecart"])
+    return json.dumps(options[:3])

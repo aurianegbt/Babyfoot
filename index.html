@@ -19,6 +19,7 @@
     <button type="button" data-vue="classement" class="actif">🏆 Classement</button>
     <button type="button" data-vue="joueur">👤 Joueur</button>
     <button type="button" data-vue="prediction">🔮 Prédicteur</button>
+    <button type="button" data-vue="matchmaking">⚖️ Matchmaking</button>
     <button type="button" data-vue="saisie">✚ Saisie</button>
   </nav>
 </header>
@@ -136,9 +137,27 @@
           <div id="proba-b"></div>
         </div>
         <p id="score-probable"></p>
+        <p id="cotes"></p>
       </div>
       <p class="legende">Basé sur les niveaux et incertitudes actuels. Score probable = estimation indicative.</p>
     </section>
+  </section>
+  
+    <!-- ========== VUE : MATCHMAKING ========== -->
+  <section id="vue-matchmaking" hidden>
+    <h2>⚖️ Matchmaking</h2>
+    <form id="form-matchmaking" autocomplete="off">
+      <fieldset>
+        <legend>Les 4 joueur·ses</legend>
+        <label>Joueur 1 <input name="j1" list="joueurs-liste" required maxlength="30"></label>
+        <label>Joueur 2 <input name="j2" list="joueurs-liste" required maxlength="30"></label>
+        <label>Joueur 3 <input name="j3" list="joueurs-liste" required maxlength="30"></label>
+        <label>Joueur 4 <input name="j4" list="joueurs-liste" required maxlength="30"></label>
+      </fieldset>
+      <button type="submit" id="equilibrer">Équilibrer les équipes</button>
+    </form>
+    <div id="resultat-matchmaking" hidden></div>
+    <p class="legende">Compositions classées de la plus équilibrée à la moins équilibrée (chances de victoire les plus proches de 50 %).</p>
   </section>
 
   <!-- ========== VUE 4 : SAISIE ========== -->
