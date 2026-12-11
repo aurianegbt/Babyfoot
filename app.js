@@ -66,6 +66,8 @@ async function actualiser() {
     $("#podiums").hidden = false;
     $("#classement").hidden = false;
     $("#mentions").hidden = false;
+    $("#seuil-matchs").textContent = data.min_matchs;
+    $("#filtre-fiables").hidden = false;
     const ul = $("#avertissements");
     ul.replaceChildren(...data.avertissements.map((a) => Object.assign(document.createElement("li"), { textContent: a })));
     construireFiltre();
@@ -104,7 +106,9 @@ function avatar(nom, extra = "") {
 
 // ---------- Affichage ----------
 function lignes(p) {
-  return data.classement[p].filter((l) => !selection || selection.has(l.joueur));
+  const exclure = $("#exclure-novices").checked;
+  return data.classement[p].filter((l) =>
+    (!selection || selection.has(l.joueur)) && (!exclure || l.matchs >= data.min_matchs));
 }
 
 function afficherPodium(p) {
@@ -311,8 +315,9 @@ let courbeJoueur = null;
 function remplirChoixJoueur() {
   const sel = $("#choix-joueur");
   const actuel = sel.value;
-  sel.replaceChildren(...data.joueurs.map((j) => Object.assign(document.createElement("option"), { value: j, textContent: j })));
-  if (data.joueurs.includes(actuel)) sel.value = actuel;
+  const vide = Object.assign(document.createElement("option"), { value: "", textContent: "— Choisis un joueur —" });
+  sel.replaceChildren(vide, ...data.joueurs.map((j) => Object.assign(document.createElement("option"), { value: j, textContent: j })));
+  sel.value = data.joueurs.includes(actuel) ? actuel : "";
 }
 
 function ouvrirFiche(nom) {
@@ -344,10 +349,13 @@ function listeBilan(zone, map) {
 }
 
 function afficherFiche() {
-  if (!data || !data.joueurs.length) return;
-  const nom = $("#choix-joueur").value || data.joueurs[0];
+  const nom = $("#choix-joueur").value;
+  const choisi = !!data && data.joueurs.includes(nom);
+  $("#accroche").hidden = choisi;
+  $("#fiche").hidden = !choisi;
+  if (!choisi) return;
+
   const st = data.stats_joueurs[nom];
-  $("#fiche").hidden = false;
   $("#fiche-entete").replaceChildren(
     avatar(nom, "grand"),
     Object.assign(document.createElement("div"), { className: "fiche-nom", textContent: nom }),
@@ -375,6 +383,7 @@ function afficherFiche() {
   const choix = (map, meilleur) => Object.entries(map)
     .filter(([, b]) => b.m >= 3)
     .sort((x, y) => (meilleur ? 1 : -1) * (y[1].v / y[1].m - x[1].v / x[1].m) || y[1].m - x[1].m)[0];
+  const pct = (b) => Math.round((100 * b.v) / b.m);
 
   const cartePoste = (p, label) => {
     const liste = data.classement[p];
@@ -383,21 +392,30 @@ function afficherFiche() {
     const l = liste[i];
     return carteStat(label, `#${i + 1} / ${liste.length}`, `${fmt(l.score)} pts · ${l.matchs} match${l.matchs > 1 ? "s" : ""}`);
   };
+  // Carte toujours présente (sinon la grille 3×3 se décale)
+  const relation = (titre, e, sous) => e ? carteStat(titre, e[0], sous(e[1])) : carteStat(titre, "—", "3 matchs min.");
 
-  const cartes = [
-    carteStat("Matchs joués", st.matchs),
-    carteStat("Victoires", st.matchs ? Math.round((100 * st.victoires) / st.matchs) + " %" : "—", `${fmtN(st.victoires)} sur ${st.matchs}`),
-    carteStat("Série en cours", st.serie, "victoires d'affilée"),
-    carteStat("Record de série", st.serie_max, "victoires d'affilée"),
-    carteStat("Pire série noire", st.pertes_max, "défaites d'affilée"),
+  const bp = choix(parCopain, true);
+  const vi = choix(parAdv, true);
+  const bn = choix(parAdv, false);
+  const victime = vi && vi[1].v / vi[1].m > 0.5 ? vi : null;   // on gagne plus d'une fois sur deux
+  const bete = bn && bn[1].v / bn[1].m < 0.5 ? bn : null;      // on perd plus d'une fois sur deux
+
+  $("#fiche-stats").replaceChildren(
+    // Ligne 1 : bilan
+    carteStat("🏆 Victoires", st.matchs ? pct({ v: st.victoires, m: st.matchs }) + " %" : "—",
+      `${fmtN(st.victoires)} sur ${st.matchs} match${st.matchs > 1 ? "s" : ""}`),
     cartePoste("att", "⚔️ Attaque"),
     cartePoste("def", "🛡️ Défense"),
-  ];
-  const bp = choix(parCopain, true);
-  if (bp) cartes.push(carteStat("🤝 Meilleur duo", bp[0], `${Math.round((100 * bp[1].v) / bp[1].m)} % sur ${bp[1].m} matchs`));
-  const bn = choix(parAdv, false);
-  if (bn) cartes.push(carteStat("😈 Bête noire", bn[0], `${Math.round((100 * bn[1].v) / bn[1].m)} % de victoires contre`));
-  $("#fiche-stats").replaceChildren(...cartes);
+    // Ligne 2 : séries
+    carteStat("🔥 Série en cours", st.serie, "victoires d'affilée"),
+    carteStat("👑 Record de série", st.serie_max, "victoires d'affilée"),
+    carteStat("💀 Pire série noire", st.pertes_max, "défaites d'affilée"),
+    // Ligne 3 : les autres joueurs
+    relation("🤝 Meilleur duo", bp, (b) => `${pct(b)} % sur ${b.m} matchs ensemble`),
+    relation("🎯 Victime", victime, (b) => `${pct(b)} % de victoires contre (${b.m} matchs)`),
+    relation("😈 Bête noire", bete, (b) => `${pct(b)} % de victoires contre (${b.m} matchs)`),
+  );
 
   $("#fiche-recents").replaceChildren(...mj.slice(-5).reverse().map((x) => elementMatch(x.m, nom)));
 
@@ -465,22 +483,25 @@ function afficherMentions() {
     ajouter("🔥", "Série en cours", `${qui(m.serie_en_cours)} : ${m.serie_en_cours.valeur} d'affilée`);
   if (m.defaites_max)
     ajouter("💀", "Pire série noire", `${qui(m.defaites_max)} : ${m.defaites_max.valeur} défaites d'affilée`);
-/*  if (m.ecart)
-    ajouter("💥", "Plus grosse victoire", `${equipe(m.ecart.gagnants)} ont battu ${equipe(m.ecart.perdants)} ${m.ecart.score}`);*/
-/*  if (m.upset)
-    ajouter("😱", "Plus gros exploit", `${equipe(m.upset.gagnants)} ont battu ${equipe(m.upset.perdants)} ${m.upset.score} avec seulement ${m.upset.proba} % de chances`);*/
+  if (m.ecart)
+    ajouter("💥", "Plus grosse victoire", `${equipe(m.ecart.gagnants)} ont battu ${equipe(m.ecart.perdants)} ${m.ecart.score}`);
+  if (m.upset)
+    ajouter("😱", "Plus gros exploit", `${equipe(m.upset.gagnants)} ont battu ${equipe(m.upset.perdants)} ${m.upset.score} avec seulement ${m.upset.proba} % de chances`);
 /*  if (m.pic)
     ajouter("⭐", "Record de score", `${m.pic.joueur} (${poste(m.pic.poste)}) : ${fmt(m.pic.score)} pts`);*/
 /*  if (m.bond)
     ajouter("📈", "Plus gros bond", `${m.bond.joueur} (${poste(m.bond.poste)}) : +${fmt(m.bond.valeur)} pts en un match`);
   if (m.chute)
     ajouter("📉", "Plus grosse chute", `${m.chute.joueur} (${poste(m.chute.poste)}) : ${fmt(m.chute.valeur)} pts en un match`);*/
-  if (m.meilleur_taux)
-    ajouter("🎯", "Meilleur taux de victoire", `${qui(m.meilleur_taux)} : ${m.meilleur_taux.valeur} % (10 matchs min.)`);
+/*  if (m.meilleur_taux)
+    ajouter("🎯", "Meilleur taux de victoire", `${qui(m.meilleur_taux)} : ${m.meilleur_taux.valeur} % (10 matchs min.)`);*/
   if (m.plus_actif)
     ajouter("🏃", "Le plus accro", `${qui(m.plus_actif)} : ${m.plus_actif.valeur} matchs joués`);
   if (m.duo)
-    ajouter("🤝", "Meilleur duo", `${m.duo.joueurs.join(" & ")} : ${m.duo.taux} % de victoires sur ${m.duo.matchs} matchs`);
+    ajouter("🤝", m.duo.invaincu ? "Duo invincible" : "Meilleur duo",
+      m.duo.invaincu
+        ? `${m.duo.joueurs.join(" & ")} : ${m.duo.matchs} victoires en ${m.duo.matchs} matchs ensemble`
+        : `${m.duo.joueurs.join(" & ")} : ${m.duo.taux} % de victoires sur ${m.duo.matchs} matchs ensemble`);
     
   $("#liste-mentions").replaceChildren(...cartes.map(([emoji, titre, texte]) => {
     const c = document.createElement("div");
@@ -595,6 +616,16 @@ $("#form-saisie").addEventListener("submit", async (e) => {
   }
 });
 
+// ---------- Alerte de fiabilité ----------
+function texteAlerte(alertes) {
+  const details = alertes.map((a) => {
+    const poste = a.poste === "att" ? "attaque" : "défense";
+    const matchs = a.matchs ? `${a.matchs} match${a.matchs > 1 ? "s" : ""}` : "jamais joué à ce poste";
+    return `${a.joueur} en ${poste} (${matchs}, ± ${fmt(a.sigma)})`;
+  });
+  return `⚠️ Estimation peu fiable : ${details.join(", ")}.`;
+}
+
 // ---------- Prédicteur ----------
 $("#form-prediction").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -620,6 +651,9 @@ $("#form-prediction").addEventListener("submit", (e) => {
   const cote = (p) => (1 / Math.max(p, 0.01)).toFixed(2).replace(".", ",");
   $("#cotes").textContent =
     `Cotes : ${noms[0]} / ${noms[1]} → ${cote(r.pa)}   |   ${noms[2]} / ${noms[3]} → ${cote(r.pb)}`;
+      const al = $("#alerte-prediction");
+  al.hidden = !r.alertes.length;
+  al.textContent = r.alertes.length ? texteAlerte(r.alertes) : "";
   $("#resultat-prediction").hidden = false;
 });
 
@@ -652,6 +686,8 @@ $("#form-matchmaking").addEventListener("submit", (e) => {
       textContent: `⚔️ ${att} · 🛡️ ${def} — ${p} % (cote ${cote(p / 100)})`,
     });
     d.append(titre, eq(o.att_a, o.def_a, pa), eq(o.att_b, o.def_b, 100 - pa));
+    if (o.alertes.length)
+      d.append(Object.assign(document.createElement("div"), { className: "alerte", textContent: texteAlerte(o.alertes) }));
     return d;
   }));
   zone.hidden = false;
@@ -689,6 +725,7 @@ $("#refresh").addEventListener("click", actualiser);
 $("#courbe-defaut").addEventListener("click", () => { selectionCourbe = null; construireFiltreCourbe(); afficherCourbe(); });
 $("#courbe-tous").addEventListener("click", () => { selectionCourbe = new Set(data.joueurs); construireFiltreCourbe(); afficherCourbe(); });
 $("#courbe-aucun").addEventListener("click", () => { selectionCourbe = new Set(); construireFiltreCourbe(); afficherCourbe(); });
+$("#exclure-novices").addEventListener("change", () => { afficherPodium("att"); afficherPodium("def"); afficherTable(); });
 
 // ---------- Démarrage ----------
 (async () => {

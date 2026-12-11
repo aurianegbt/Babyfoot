@@ -199,13 +199,37 @@ td.joueur { cursor: pointer; }
 .avatar.grand { width: 96px; height: 96px; font-size: 2rem; border-width: 4px; border-color: var(--jaune); }
 .fiche-nom { font-family: "Bungee", system-ui, sans-serif; font-size: 1.6rem; color: var(--vert-fonce); }
 
-#fiche-stats { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
-@media (min-width: 700px) { #fiche-stats { grid-template-columns: repeat(3, 1fr); } }
-.stat { background: var(--vert-clair); border-radius: 14px; padding: 10px 12px; text-align: center; }
-.stat .titre { font-size: .8rem; font-weight: 700; color: #3d5a47; }
-.stat .valeur { font-size: 1.4rem; font-weight: 800; color: var(--vert-fonce); word-break: break-word; }
-.stat .sous { font-size: .8rem; }
+/* Cartes de stats de la fiche joueur (grille 3×3) */
+#fiche-stats { display: grid; gap: 10px; grid-template-columns: repeat(3, 1fr); }
 
+.stat {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: var(--vert-clair); border-radius: 14px; padding: 12px 10px;
+  text-align: center; border-top: 5px solid var(--vert);
+  box-shadow: 0 2px 6px rgba(11, 93, 42, .08);
+}
+.stat .titre {
+  font-size: .75rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: #3d5a47;
+}
+.stat .valeur {
+  font-size: 1.5rem; font-weight: 800; color: var(--vert-fonce); line-height: 1.2; word-break: break-word;
+}
+.stat .sous { font-size: .8rem; color: #3d5a47; opacity: .85; }
+
+/* Une couleur par ligne : bilan / séries / relations */
+#fiche-stats .stat:nth-child(-n+3) { border-top-color: var(--vert); }
+#fiche-stats .stat:nth-child(n+4):nth-child(-n+6) { border-top-color: var(--orange); background: #fff1e6; }
+#fiche-stats .stat:nth-child(n+7) { border-top-color: var(--jaune); background: #fff8dc; }
+
+@media (max-width: 699px) {
+  #fiche-stats { gap: 6px; }
+  .stat { padding: 8px 4px; }
+  .stat .titre { font-size: .62rem; letter-spacing: 0; }
+  .stat .valeur { font-size: 1.05rem; }
+  .stat .sous { font-size: .68rem; }
+}
+
+/* Derniers matchs (accueil + fiche joueur) */
 .match {
   display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px;
   padding: 8px 10px; margin-bottom: 6px; border-radius: 10px;
@@ -234,3 +258,39 @@ td.joueur { cursor: pointer; }
 .compo.meilleure { border-left-color: var(--jaune); background: #fff8dc; }
 .compo-titre { font-weight: 800; color: var(--vert-fonce); margin-bottom: 6px; }
 .compo-eq { font-size: .95rem; padding: 2px 0; }
+
+/* Case "exclure les novices" */
+.case-fiables {
+  display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;
+  margin: 0 0 12px; font-weight: 700; color: var(--vert-fonce); cursor: pointer; text-align: center;
+}
+.case-fiables input { width: 18px; height: 18px; accent-color: var(--vert); }
+
+/* Accroche de la fiche joueur */
+#accroche { text-align: center; margin: 8px 0 18px; }
+.etoile {
+  position: relative; width: min(240px, 70vw); aspect-ratio: 1; margin: 10px auto 0;
+  isolation: isolate; animation: pulse 2.4s ease-in-out infinite;
+}
+.etoile::before, .etoile::after {
+  content: ""; position: absolute; inset: 0; transform-origin: 50% 55%;
+  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+}
+.etoile::before { background: var(--orange); transform: scale(1.12) rotate(36deg); z-index: -2; }
+.etoile::after  { background: var(--jaune); z-index: -1; }
+.etoile img {
+  position: absolute; left: 50%; top: 55%; width: 52%;
+  transform: translate(-50%, -50%); filter: drop-shadow(0 4px 6px rgba(0,0,0,.35));
+}
+.accroche-texte {
+  font-family: "Bungee", system-ui, sans-serif; font-size: clamp(1.2rem, 5vw, 1.8rem);
+  text-transform: uppercase; color: var(--vert-fonce); text-shadow: 2px 2px 0 var(--jaune); margin: 12px 0 0;
+}
+@keyframes pulse { 50% { transform: scale(1.05); } }
+@media (prefers-reduced-motion: reduce) { .etoile { animation: none; } }
+
+/* Alertes de fiabilité (prédicteur + matchmaking) */
+.alerte {
+  background: #fff4e0; border-left: 6px solid var(--orange); border-radius: 10px;
+  padding: 8px 12px; margin-top: 8px; font-size: .88rem; color: #7a3d00; text-align: left;
+}

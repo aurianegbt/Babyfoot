@@ -30,6 +30,10 @@
   <div id="vue-classement">
     <p id="etat">Chargement…</p>
     <ul id="avertissements"></ul>
+        <label id="filtre-fiables" class="case-fiables" hidden>
+      <input type="checkbox" id="exclure-novices" checked>
+      Exclure les joueurs avec moins de <span id="seuil-matchs">5</span> matchs au poste
+    </label>
 
     <section id="podiums" hidden>
       <div class="podium-bloc">
@@ -99,8 +103,12 @@
   <!-- ========== FIN VUE 1 ========== -->
 
   <!-- ========== VUE 2 : FICHE JOUEUR ========== -->
-  <section id="vue-joueur" hidden>
+    <section id="vue-joueur" hidden>
     <h2>Fiche joueur</h2>
+    <div id="accroche">
+      <div class="etoile"><img src="photos/haaland.png" alt="" onerror="this.remove()"></div>
+      <p class="accroche-texte">Découvre tes statistiques</p>
+    </div>
     <select id="choix-joueur"></select>
     <div id="fiche" hidden>
       <div id="fiche-entete"></div>
@@ -136,6 +144,7 @@
           <div id="proba-a"></div>
           <div id="proba-b"></div>
         </div>
+        <p id="alerte-prediction" class="alerte" hidden></p>
         <p id="score-probable"></p>
         <p id="cotes"></p>
       </div>

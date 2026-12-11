@@ -7,6 +7,9 @@ from openskill.models import PlackettLuce
 MODELE = PlackettLuce()  # mu initial 25, sigma initial 8,33
 
 POSTES = ("att", "def")
+# Fiabilité d'une note : en dessous, le score est jugé peu fiable
+MIN_MATCHS_FIABLE = 5   # matchs minimum à ce poste
+SIGMA_MAX = 6.5         # incertitude max (départ à 8,33) — à ajuster en regardant la colonne ±
 DERNIER = None  # dernier classement calculé, utilisé par predire()
 
 
@@ -161,7 +164,7 @@ def _mentions(c):
     taux = {j: round(100 * c.vic[j] / c.total[j]) for j in c.total if c.total[j] >= 10}
     pic = max(c.historique, key=lambda h: h["score"], default=None)
 
-    duos = [(k, v) for k, v in c.duos.items() if v[0] >= 5]
+    duos = [(k, v) for k, v in c.duos.items() if v[0] >= 3]
     duo = max(duos, key=lambda kv: (kv[1][1] / kv[1][0], kv[1][0]), default=None)
 
     upset = c.record_upset if c.record_upset and c.record_upset["proba"] < 0.5 else None
@@ -182,6 +185,7 @@ def _mentions(c):
         "duo": None if duo is None else {
             "joueurs": list(duo[0]),
             "matchs": duo[1][0], "taux": round(100 * duo[1][1] / duo[1][0]),
+            "invaincu": duo[1][1] == duo[1][0],
         },
     }
 
@@ -256,6 +260,7 @@ def calculer(texte_csv: str) -> str:
         "joueurs": joueurs_tous,
         "nb_parties": c.nb_parties,
         "nb_matchs": c.nb_matchs,
+        "min_matchs": MIN_MATCHS_FIABLE,
         "historique": c.historique,
         "avertissements": avertissements,
         "mentions": _mentions(c),
@@ -283,6 +288,18 @@ def _rating(c, joueur, poste):
     return MODELE.rating()
 
 
+def _fiabilite(c, joueurs_postes):
+    """Liste des joueurs dont la note à ce poste est peu fiable."""
+    alertes = []
+    for joueur, poste in joueurs_postes:
+        cle = (joueur, poste)
+        n = c.matchs.get(cle, 0)
+        sigma = c.notes[cle].sigma if cle in c.notes else MODELE.rating().sigma
+        if n < MIN_MATCHS_FIABLE or sigma > SIGMA_MAX:
+            alertes.append({"joueur": joueur, "poste": poste, "matchs": n, "sigma": round(sigma, 2)})
+    return alertes
+
+
 def predire(att_a: str, def_a: str, att_b: str, def_b: str) -> str:
     """Probabilité de victoire de chaque équipe + score probable (indicatif)."""
     c = DERNIER
@@ -296,7 +313,9 @@ def predire(att_a: str, def_a: str, att_b: str, def_b: str) -> str:
     perdant = min(9, round(10 * (1 - fav) / fav * 0.9))
     score_a, score_b = (10, perdant) if p == "a" else (perdant, 10)
 
-    return json.dumps({"pa": pa, "pb": pb, "score_a": score_a, "score_b": score_b})
+    alertes = _fiabilite(c, [(att_a, "att"), (def_a, "def"), (att_b, "att"), (def_b, "def")])
+    return json.dumps({"pa": pa, "pb": pb, "score_a": score_a, "score_b": score_b,
+                       "alertes": alertes}, ensure_ascii=False)
 
 
 def equilibrer(j1: str, j2: str, j3: str, j4: str) -> str:
@@ -316,6 +335,7 @@ def equilibrer(j1: str, j2: str, j3: str, j4: str) -> str:
         options.append({
             "att_a": att_a, "def_a": def_a, "att_b": att_b, "def_b": def_b,
             "pa": pa, "pb": pb, "ecart": abs(pa - pb),
+            "alertes": _fiabilite(c, [(att_a, "att"), (def_a, "def"), (att_b, "att"), (def_b, "def")]),
         })
     options.sort(key=lambda o: o["ecart"])
-    return json.dumps(options[:3])
+    return json.dumps(options[:3], ensure_ascii=False)
